@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christmas Snake</title>
+<style>
+  body { margin:0; background:#1f4d36; color:#fff; font-family: Verdana, sans-serif; text-align:center; touch-action:manipulation; }
+  h1 { color:#fff; font-size:28px; margin:16px 0 6px; }
+  p { margin:6px; font-size:14px; }
+  canvas { display:block; margin:8px auto; border:6px solid #b3242b; width:min(92vw, 60vh, 450px); touch-action:none; }
+  button { font:inherit; font-size:18px; width:64px; height:48px; margin:2px; background:#eee; border:2px solid #999; border-radius:4px; }
+  #start { width:auto; padding:0 20px; }
+</style>
+</head>
+<body>
+<h1>Christmas Snake 🎄</h1>
+<p>Score: <span id="score">0</span> &nbsp; Best: <span id="best">0</span></p>
+<canvas id="c" width="450" height="450"></canvas>
+<button id="start">Start</button>
+<p>Arrow keys / WASD, swipe, or use the buttons</p>
+<div><button data-d="up" aria-label="Up">▲</button></div>
+<div><button data-d="left" aria-label="Left">◀</button><button data-d="down" aria-label="Down">▼</button><button data-d="right" aria-label="Right">▶</button></div>
+
+<script>
+const N = 15, S = 30;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const FOODS = ['🍎','🍉','🍇','🍫'];
+const DIRS = { up:[0,-1], down:[0,1], left:[-1,0], right:[1,0] };
+let snake, dir, queue, food, score, timer = null, best = 0, message = 'Press Start';
+try { best = +localStorage.getItem('snakeBest') || 0; } catch (e) {}
+
+function reset() {
+  snake = [[7,7],[6,7],[5,7]];
+  dir = DIRS.right;
+  queue = [];
+  score = 0;
+  placeFood();
+}
+
+function placeFood() {
+  const free = [];
+  for (let x = 0; x < N; x++)
+    for (let y = 0; y < N; y++)
+      if (!snake.some(p => p[0] === x && p[1] === y)) free.push([x,y]);
+  const spot = free[Math.floor(Math.random() * free.length)];
+  food = spot ? { x:spot[0], y:spot[1], icon:FOODS[Math.floor(Math.random() * FOODS.length)] } : null;
+}
+
+function start() {
+  clearTimeout(timer);
+  reset();
+  message = '';
+  tick();
+}
+
+function end(text) {
+  timer = null;
+  message = text;
+  document.getElementById('start').textContent = 'Play again';
+  draw();
+}
+
+function tick() {
+  if (queue.length) dir = queue.shift();
+  const head = [snake[0][0] + dir[0], snake[0][1] + dir[1]];
+  const eating = food && head[0] === food.x && head[1] === food.y;
+  // the tail moves out of the way unless we're eating
+  const body = eating ? snake : snake.slice(0, -1);
+  if (head[0] < 0 || head[1] < 0 || head[0] >= N || head[1] >= N ||
+      body.some(p => p[0] === head[0] && p[1] === head[1])) return end('Game over!');
+  snake.unshift(head);
+  if (eating) {
+    score++;
+    if (score > best) {
+      best = score;
+      try { localStorage.setItem('snakeBest', best); } catch (e) {}
+    }
+    placeFood();
+    if (!food) return end('You win!');
+  } else snake.pop();
+  draw();
+  timer = setTimeout(tick, Math.max(80, 170 - score * 3));
+}
+
+function draw() {
+  for (let x = 0; x < N; x++)
+    for (let y = 0; y < N; y++) {
+      g.fillStyle = (x + y) % 2 ? '#e8eef2' : '#fff';  // snow tiles
+      g.fillRect(x*S, y*S, S, S);
+    }
+  if (food) {
+    g.font = '22px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#000';
+    g.fillText(food.icon, food.x*S + S/2, food.y*S + S/2 + 1);
+  }
+  snake.forEach((p, i) => {
+    g.fillStyle = i ? '#2e8b3e' : '#1d6b2c';
+    g.fillRect(p[0]*S + 1, p[1]*S + 1, S - 2, S - 2);
+  });
+  // eyes
+  const [hx, hy] = snake[0];
+  g.fillStyle = '#000';
+  g.fillRect(hx*S + 8, hy*S + 9, 4, 4);
+  g.fillRect(hx*S + 18, hy*S + 9, 4, 4);
+  document.getElementById('score').textContent = score;
+  document.getElementById('best').textContent = best;
+  if (message) {
+    g.fillStyle = '#b3242b';
+    g.fillRect(75, 185, 300, 70);
+    g.fillStyle = '#fff';
+    g.font = 'bold 28px Verdana';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(message, 225, 220);
+  }
+}
+
+function turn(name) {
+  const d = DIRS[name];
+  const last = queue.length ? queue[queue.length-1] : dir;
+  // no reversing into yourself
+  if (queue.length < 2 && d[0] !== -last[0] && d[1] !== -last[1]) queue.push(d);
+}
+
+document.addEventListener('keydown', e => {
+  const k = { arrowup:'up', w:'up', arrowdown:'down', s:'down', arrowleft:'left', a:'left', arrowright:'right', d:'right' }[e.key.toLowerCase()];
+  if (k) { e.preventDefault(); turn(k); }
+});
+document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => turn(b.dataset.d));
+document.getElementById('start').onclick = e => { e.target.textContent = 'Restart'; e.target.blur(); start(); };
+
+let touch;
+cv.addEventListener('touchstart', e => touch = e.touches[0], { passive:true });
+cv.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touch.clientX;
+  const dy = e.changedTouches[0].clientY - touch.clientY;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+  turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+});
+
+reset();
+draw();
+</script>
+</body>
+</html>
